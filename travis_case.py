@@ -21,8 +21,6 @@ from step2_absorption import build_travis_input
 from travis import _write_travis_input_files, resolve_travis_exe, run_travis
 from w7x_setup import build_scaled_equilibrium, get_w7x_equilibrium
 
-from raytrax.equilibrium.interpolate import build_magnetic_field_interpolator, build_rho_interpolator
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -41,7 +39,7 @@ def main() -> None:
     if not wout_nc.exists():
         wout.save(wout_nc)
     eq = build_scaled_equilibrium(wout, B0_TARGET_STEP2)
-    scenarios = step2_scenarios(build_rho_interpolator(eq), build_magnetic_field_interpolator(eq), args.seed)
+    scenarios = step2_scenarios(eq, args.seed)
     samples = list(islice(scenarios, max(args.indices) + 1))
 
     for i in args.indices:

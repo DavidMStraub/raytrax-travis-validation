@@ -24,7 +24,7 @@ jax.config.update("jax_enable_x64", True)
 from tqdm import tqdm
 
 from profiles import build_profiles, cylindrical_to_cartesian
-from sampling import compute_frequency_range, sample_scenario
+from sampling import compute_frequency_range, sample_scenario, sampling_interpolators
 from step1_trajectory import run_scenario
 from step2_absorption import (
     compute_resonance_frequency_range,
@@ -119,9 +119,10 @@ def _scan_step1(args: argparse.Namespace) -> None:
 
     rho_interp = build_rho_interpolator(eq)
     B_interp   = build_magnetic_field_interpolator(eq)
+    rho_sample, B_sample = sampling_interpolators(eq)
 
     print("Computing safe frequency range …")
-    f_min_ghz, f_max_ghz = compute_frequency_range(B_interp, rho_interp)
+    f_min_ghz, f_max_ghz = compute_frequency_range(B_sample, rho_sample)
     print(f"  frequency range: {f_min_ghz:.1f} – {f_max_ghz:.1f} GHz  (sub-O1)")
 
     wout_nc = _ensure_wout_nc(args, output_dir, wout)
@@ -154,7 +155,7 @@ def _scan_step1(args: argparse.Namespace) -> None:
 
     print("Warming up raytrax JIT …")
     _warmup_params = sample_scenario(
-        rho_interp, f_min_ghz, f_max_ghz, np.random.default_rng(0),
+        rho_sample, f_min_ghz, f_max_ghz, np.random.default_rng(0),
         antenna_r_min=ANTENNA_R_MIN, antenna_r_max=ANTENNA_R_MAX, antenna_z_max=ANTENNA_Z_MAX,
         target_r_min=TARGET_R_MIN, target_r_max=TARGET_R_MAX, target_z_max=TARGET_Z_MAX,
         target_rho_max=TARGET_RHO_MAX, b0_target=B0_TARGET,
@@ -166,7 +167,7 @@ def _scan_step1(args: argparse.Namespace) -> None:
     bar = tqdm(range(args.n_samples), unit="run", dynamic_ncols=True)
     for i in bar:
         params = sample_scenario(
-            rho_interp, f_min_ghz, f_max_ghz, rng,
+            rho_sample, f_min_ghz, f_max_ghz, rng,
             antenna_r_min=ANTENNA_R_MIN,
             antenna_r_max=ANTENNA_R_MAX,
             antenna_z_max=ANTENNA_Z_MAX,
@@ -223,12 +224,14 @@ _STEP2_SAMPLE_KWARGS = dict(
 )
 
 
-def step2_scenarios(rho_interp, B_interp, seed: int):
+def step2_scenarios(eq, seed: int):
     """Yield the step-2 scenarios of a scan with the given seed, in scan order.
 
     Cycles through all four (harmonic, mode) combinations so each is
-    represented roughly equally across the scan.
+    represented roughly equally across the scan. Samples are drawn with
+    ``sampling_interpolators``, so they do not depend on the Raytrax version.
     """
+    rho_interp, B_interp = sampling_interpolators(eq)
     combos = [(1, "X"), (1, "O"), (2, "X"), (2, "O")]
     f_ranges = {h: compute_resonance_frequency_range(B_interp, rho_interp, harmonic=h) for h in (1, 2)}
     rng = np.random.default_rng(seed)
@@ -282,8 +285,9 @@ def _scan_step2(args: argparse.Namespace) -> None:
     )
 
     print("Computing harmonic frequency ranges …")
-    f_lo_h1, f_hi_h1 = compute_resonance_frequency_range(B_interp, rho_interp, harmonic=1)
-    f_lo_h2, f_hi_h2 = compute_resonance_frequency_range(B_interp, rho_interp, harmonic=2)
+    rho_sample, B_sample = sampling_interpolators(eq)
+    f_lo_h1, f_hi_h1 = compute_resonance_frequency_range(B_sample, rho_sample, harmonic=1)
+    f_lo_h2, f_hi_h2 = compute_resonance_frequency_range(B_sample, rho_sample, harmonic=2)
     print(f"  Harmonic 1 (fundamental) : {f_lo_h1:.1f} – {f_hi_h1:.1f} GHz")
     print(f"  Harmonic 2 (2nd)         : {f_lo_h2:.1f} – {f_hi_h2:.1f} GHz")
 
@@ -321,13 +325,13 @@ def _scan_step2(args: argparse.Namespace) -> None:
     # Warm up raytrax JIT before starting the clock
     print("Warming up raytrax JIT …")
     _warmup_params = sample_absorption_scenario(
-        2, "X", rho_interp, B_interp, np.random.default_rng(0),
+        2, "X", rho_sample, B_sample, np.random.default_rng(0),
         f_lo_ghz=f_lo_h2, f_hi_ghz=f_hi_h2,
         **_STEP2_SAMPLE_KWARGS,
     )
     _warmup_jit(eq, _warmup_params, args.max_step_size, args.raytrax_rtol, args.raytrax_atol)
 
-    scenarios = step2_scenarios(rho_interp, B_interp, args.seed)
+    scenarios = step2_scenarios(eq, args.seed)
     n_ok, n_fail = 0, 0
     bar = tqdm(range(args.n_samples), unit="run", dynamic_ncols=True)
     for i in bar:

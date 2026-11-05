@@ -13,6 +13,37 @@ import numpy as np
 from profiles import cylindrical_to_cartesian
 from step1_trajectory import ScenarioParams
 
+
+class SamplingInterpolator:
+    """Trilinear interpolation on the configuration grid, for drawing scan samples.
+
+    Sampling must not depend on the Raytrax version under test: rejection sampling
+    on a different interpolant accepts different points, which shifts the random
+    stream, so two scans with the same seed would draw different scenarios. This is
+    Raytrax's former trilinear interpolant, which keeps the samples of earlier scans.
+    NaN nodes and points outside the grid evaluate to ``fill``. Takes
+    ``(R, phi_mapped, Z)`` like the Raytrax interpolators.
+    """
+
+    def __init__(self, eq, values, fill: float):
+        from scipy.interpolate import RegularGridInterpolator
+
+        rphiz = np.asarray(eq.rphiz)
+        axes = (rphiz[:, 0, 0, 0], rphiz[0, :, 0, 1], rphiz[0, 0, :, 2])
+        values = np.nan_to_num(np.asarray(values), nan=fill)
+        self._interp = RegularGridInterpolator(
+            axes, values, method="linear", bounds_error=False, fill_value=fill
+        )
+
+    def __call__(self, R, phi_mapped, Z):
+        return self._interp([[float(R), float(phi_mapped), float(Z)]])[0]
+
+
+def sampling_interpolators(eq) -> tuple[SamplingInterpolator, SamplingInterpolator]:
+    """(rho, B) interpolators for drawing samples, independent of the Raytrax version."""
+    return SamplingInterpolator(eq, eq.rho, 1.1), SamplingInterpolator(eq, eq.magnetic_field, 0.0)
+
+
 # Profile parameter ranges (shared defaults; callers may override)
 NE_CENTRAL_RANGE = (0.05, 0.8)   # 10²⁰ m⁻³  (avoid near-zero and very high densities)
 TE_CENTRAL_RANGE = (1.0, 10.0)   # keV

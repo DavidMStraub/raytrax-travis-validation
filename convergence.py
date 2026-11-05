@@ -43,10 +43,6 @@ from scan import B0_TARGET_STEP2, step2_scenarios  # noqa: E402
 from w7x_setup import build_scaled_equilibrium, get_w7x_equilibrium  # noqa: E402
 
 from raytrax.api import trace  # noqa: E402
-from raytrax.equilibrium.interpolate import (  # noqa: E402
-    build_magnetic_field_interpolator,
-    build_rho_interpolator,
-)
 from raytrax.math import bessel  # noqa: E402
 from raytrax.physics import absorption, polarization, quantities  # noqa: E402
 from raytrax.physics import dielectric_tensor as dielectric_tensor_module  # noqa: E402
@@ -68,7 +64,7 @@ MAX_HARMONIC = 2  # Beam default, as in the step-2 scan
 def trace_rays(n_samples: int, seed: int) -> list[dict]:
     """Trace the first n_samples step-2 rays and return alpha inputs along each."""
     eq = build_scaled_equilibrium(get_w7x_equilibrium(), B0_TARGET_STEP2)
-    scenarios = step2_scenarios(build_rho_interpolator(eq), build_magnetic_field_interpolator(eq), seed)
+    scenarios = step2_scenarios(eq, seed)
     rays = []
     for i in range(n_samples):
         params = next(scenarios)

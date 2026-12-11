@@ -28,7 +28,12 @@ import jax.numpy as jnp
 import numpy as np
 
 from travis import TravisECRHInput, TravisECRHOutput, run_travis, resolve_travis_exe
-from profiles import build_profiles, cylindrical_to_cartesian, interpolate_to_arc
+from profiles import (
+    build_profiles,
+    cylindrical_to_cartesian,
+    deposition_centroid as _depo_centroid,
+    interpolate_to_arc,
+)
 from sampling import sample_antenna, sample_target, sample_profiles, _eval_rho
 from step1_trajectory import _eval_rx_at_xyz, pad_to_power_of_two
 
@@ -518,21 +523,6 @@ def _eval_alpha_from_tr_inputs(
 
 
 # ── Comparison ────────────────────────────────────────────────────────────────
-
-def _depo_centroid(rho: np.ndarray, tau: np.ndarray, min_absorbed: float = 1e-9) -> float:
-    """Mean ρ of the power absorbed along a ray, weighted by the power absorbed per segment.
-
-    The power absorbed between consecutive points is exp(-tau[i-1]) - exp(-tau[i]),
-    in units of the input power. Returns NaN if the total absorbed fraction is below
-    *min_absorbed*.
-    """
-    tau = np.asarray(tau, dtype=float)
-    d_power = np.clip(-np.diff(np.exp(-tau), prepend=1.0), 0.0, None)
-    total = float(np.sum(d_power))
-    if total < min_absorbed:
-        return float(np.nan)
-    return float(np.sum(np.asarray(rho) * d_power) / total)
-
 
 def compare_absorption(
     rx: TraceResult,

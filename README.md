@@ -14,7 +14,7 @@ The validation is organised in two independent steps:
 `scan.py` runs randomised scans with WandB logging. `validate.py` runs a single step-1 reference scenario. `convergence.py` checks the numerical convergence of the Raytrax absorption on the step-2 rays without TRAVIS (see [Resonance-integral convergence](#resonance-integral-convergence)).
 Both steps use the W7-X VMEC equilibrium shipped with `raytrax`, scaled to a chosen on-axis field B₀. Both codes trace with the cold-plasma Hamiltonian.
 
-For each sample a single-ray TRAVIS run is compared with Raytrax. The TRAVIS optical depth is the `tau` column of `beamtrace_1`; the TRAVIS absorbed power is P_in (1 − exp(−τ)). Deposition centroids are the power-weighted mean ρ along the ray, computed in the same way for both codes.
+For each sample a single-ray TRAVIS run is compared with Raytrax. The TRAVIS optical depth is the `tau` column of `beamtrace_1`; the TRAVIS absorbed power is P_in (1 − exp(−τ)). For both codes the deposition centroid integrates ρ against the loss of transmitted power along the ray, treating ρ and τ as linear between saved points.
 
 ## Prerequisites
 

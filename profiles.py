@@ -2,6 +2,7 @@
 
 import numpy as np
 from scipy.interpolate import interp1d
+from scipy.special import gammainc
 
 
 def cylindrical_to_cartesian(r_m: float, phi_deg: float, z_m: float) -> tuple[float, float, float]:
@@ -119,3 +120,38 @@ def interpolate_to_arc(
         bounds_error=False,
         fill_value=(values[0], values[-1]),  # type: ignore[arg-type]
     )(s_target)
+
+
+def deposition_centroid(
+    rho: np.ndarray, tau: np.ndarray, min_absorbed: float = 1e-9
+) -> float:
+    """Mean radius weighted by absorbed power, with ρ and τ linear between samples.
+
+    Any power already absorbed at the first sample is assigned to its radius.
+    Returns NaN when the total absorbed fraction is zero or below min_absorbed.
+    """
+    rho = np.asarray(rho, dtype=float)
+    tau = np.asarray(tau, dtype=float)
+    if not tau.size or np.isnan(tau).any():
+        return float("nan")
+
+    tau_start = np.r_[0.0, tau[:-1]]
+    absorbing = tau > tau_start
+    dtau = tau[absorbing] - tau_start[absorbing]
+    loss = -np.expm1(-dtau)
+    power = np.exp(-tau_start[absorbing]) * loss
+    total = power.sum()
+    if total == 0.0 or total < min_absorbed:
+        return float("nan")
+
+    # For fractional distance t along a step, dP is proportional to exp(-t Δτ) dt.
+    # Its mean t is gammainc(2, Δτ) / (Δτ (1 - exp(-Δτ))), with thin limit 1/2.
+    fraction = np.divide(
+        gammainc(2, dtau),
+        dtau * loss,
+        out=np.full_like(dtau, 0.5),
+        where=dtau > np.finfo(float).eps,
+    )
+    rho_start = np.r_[rho[:1], rho[:-1]][absorbing]
+    mean_rho = rho_start + fraction * (rho[absorbing] - rho_start)
+    return float(np.dot(power, mean_rho) / total)
